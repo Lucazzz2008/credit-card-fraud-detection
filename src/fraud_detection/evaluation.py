@@ -7,6 +7,23 @@ import pandas as pd
 from sklearn.metrics import confusion_matrix
 
 
+def top_k_alerts(scores: pd.Series, k: int) -> pd.Series:
+    """Flag exactly k payments in a completed window. Earlier rows win ties."""
+    if (
+        isinstance(k, bool)
+        or not isinstance(k, (int, np.integer))
+        or not 1 <= k <= len(scores)
+    ):
+        raise ValueError("Review capacity must be an integer from 1 to the batch size.")
+    if not scores.index.is_unique:
+        raise ValueError("Each payment needs a unique index.")
+    if scores.isna().any() or not np.isfinite(scores).all():
+        raise ValueError("Every payment needs a finite score.")
+
+    selected = scores.nlargest(k, keep="first")
+    return pd.Series(scores.index.isin(selected.index), index=scores.index)
+
+
 @dataclass(frozen=True)
 class AlertReport:
     """Counts for one evaluation window. Undefined ratios return None."""

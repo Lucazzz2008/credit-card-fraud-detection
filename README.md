@@ -7,10 +7,47 @@ This project uses the public, anonymized ULB credit card fraud dataset to
 study that trade-off. The planned demo will replay transactions, score them
 before revealing their labels, and show how the alert threshold affects results.
 
-**Phase 3 · Validation and error analysis.** At 0.50, logistic regression caught
-**59 of 96 frauds** in the 12 hours after training. Reviewing its 75 alerts
-would also mean checking 16 legitimate payments. The model missed 37 frauds.
-The final test window is reserved for evaluation after model selection.
+**Phase 3 · Comparing models at the same review capacity.** With 83 reviews,
+class-weighted logistic regression caught **70 of 96 validation frauds**,
+including five of the 12 larger frauds. It sent 13 legitimate payments to
+review. Random Forest caught more cases when capacity rose to 150. We have
+reserved the final test period until the model and review policy are fixed.
+
+## Which model makes the best use of 83 reviews?
+
+The [guided comparison](notebooks/06_weighting_and_random_forest.ipynb)
+ranks the same 47,445 validation payments for each model and selects the 83
+highest scores. That capacity matches the original model at 0.20 in notebook
+05. We rank before rounding and break ties in input order. This simulates
+a review queue after a 12-hour shift. A live decision would require a rule
+that can operate before the rest of the shift is known.
+
+| Model at 83 reviews | Caught | Missed | False alerts | Precision | Recall | F1 | Fraud amount flagged | Amount recall |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Original logistic | 64 | 32 | 19 | 77.11% | 66.67% | 0.7151 | 3,739.08 | 35.69% |
+| Class-weighted logistic | 70 | 26 | 13 | 84.34% | 72.92% | 0.7821 | 4,304.25 | 41.09% |
+| Amount-weighted logistic | 62 | 34 | 21 | 74.70% | 64.58% | 0.6927 | 3,783.18 | 36.11% |
+| Random Forest | 67 | 29 | 16 | 80.72% | 69.79% | 0.7486 | 4,181.46 | 39.92% |
+
+![At 83 reviews, class weighting leads on case count and flagged fraud amount](reports/figures/model-comparison-83.png)
+
+All four models use the same training rows and 30 input features. We
+compared three separate changes to the original logistic regression.
+
+- **Class weighting** gives each class half of the training weight. At
+  83 reviews it added 11 frauds and lost five relative to the original.
+- **Amount weighting** keeps the original total training weight of each
+  class. Legitimate rows retain weight 1. Each fraud receives
+  `0.5 + 0.5 × amount / mean training fraud amount`. This experimental
+  rule keeps zero-amount frauds in training.
+- **Random Forest** averages the scores of 100 unweighted trees. It had
+  the highest average precision across the validation ranking. At 150
+  reviews it caught 83 cases versus 81 for class weighting. Section 4.2
+  lets you change the review budget without refitting.
+
+These results describe a single validation window. The flagged amounts
+measure exposure sent for review. The dataset does not record prevented
+losses, recoveries or review costs.
 
 ## What did the first model improve?
 
@@ -38,8 +75,8 @@ features below. It flags scores at or above 0.50. The [evaluation code](src/frau
 counts correct decisions, false alerts and misses after scoring. We kept
 every repeated record and used no resampling.
 
-The methods generated different workloads. We have yet to compare them at
-equal review capacity, check calibration or choose a final threshold. With
+The initial rules generated different workloads. Calibration and final
+threshold selection are still open. With
 only 96 frauds in this validation window, one more catch changes recall
 by roughly one percentage point. This short period cannot establish
 long-term performance.
@@ -245,10 +282,13 @@ invented rows and run without a dataset.
    - [05 · Amount-weighted recall](notebooks/05_amount_weighted_recall.ipynb)
      investigates missed fraud. Change the three example decisions in
      section 1 or the number of largest misses in section 5.1.
+   - [06 · Weighting and Random Forest](notebooks/06_weighting_and_random_forest.ipynb)
+     explains training weights, tree splits and averaging. After fitting
+     the models, try changing `practice_budget` in section 4.2.
 2. Choose **Select Kernel → Python Environments** and select the project's
    `.venv`. The install command above includes the notebook dependencies.
 3. Press **Shift + Enter** to work through each cell or **Run All** to
-   reproduce the results. Notebooks 01, 04 and 05 refresh charts under
+   reproduce the results. Notebooks 01, 04, 05 and 06 refresh charts under
    `reports/figures/`. Fitted models stay in memory. The notebooks leave
    the raw CSV unchanged.
 
