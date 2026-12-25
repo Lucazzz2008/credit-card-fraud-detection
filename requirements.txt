@@ -1,6 +1,12 @@
 # Install the local package in editable mode.
 -e .
 
+# Data analysis and its dependencies
+numpy==2.5.5
+pandas==3.1.2
+python-dateutil==4.0.0
+tzdata==2026.6
+
 # Development tools
 pytest==9.2.0
 ruff==0.17.8
