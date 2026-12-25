@@ -7,11 +7,35 @@ This project uses the public, anonymized ULB credit card fraud dataset to
 study that trade-off. The planned demo will replay transactions, score them
 before revealing their labels, and show how the alert threshold affects results.
 
-**Phase 3 · Comparing review costs and fraud detection.** With 83 reviews,
-class-weighted logistic regression caught **70 of 96 validation frauds**,
-including five of the 12 larger frauds. It sent 13 legitimate payments to
-review. Random Forest caught more cases when capacity rose to 150. We have
-reserved the final test period until the model and review policy are fixed.
+**Phase 3 · How many payments should an analyst review?** Class-weighted
+logistic regression caught 54 frauds in 55 reviews and 70 in 83 reviews.
+The smaller queue had the lowest estimated cost under one set of assumptions.
+All results below describe historical data. The final test period remains
+reserved until the model and review policy are fixed.
+
+## Should we use all 83 review slots?
+
+The [budget experiment](notebooks/08_review_budget.ipynb) compares four
+rankings on the same 47,445 validation payments. The [Python code](src/fraud_detection/review.py)
+sorts each ranking once, then sums fraud amounts and counts for every queue
+size from zero through 83. For this example, assume that 50% of flagged
+fraud value can be prevented, each review costs 10 and each false alert
+costs another 80. The data contain no measured savings or handling costs.
+
+| Model | Best queue size | Caught | False alerts | Estimated savings vs. no reviews |
+| --- | ---: | ---: | ---: | ---: |
+| Class-weighted logistic | 55 | 54 | 1 | 915.535 |
+| Random Forest | 37 | 35 | 2 | 897.480 |
+| Amount-weighted logistic | 51 | 49 | 2 | 807.925 |
+| Original logistic | 44 | 44 | 0 | 717.525 |
+
+![Estimated savings peak at different review counts for each model](reports/figures/review-budget.png)
+
+The 55-review queue flagged 3,091.07 in fraud amount. Its estimated
+savings are `0.50 × 3,091.07 − 55 × 10 − 1 × 80 = 915.535`. Lowering the
+extra cost to 60 shifts the lead to Random Forest with 68 reviews.
+We selected and measured these peaks on one 12-hour window. That can
+overstate how well the choices would work on a future shift.
 
 ## When is an extra false alert worth it?
 
@@ -38,9 +62,7 @@ has the lowest estimated total cost at each price.
 At **80 extra per false alert**, class weighting costs least among these
 models at both 50 and 83 reviews. Using the extra 33 slots catches 21 more
 frauds and adds 12 false alerts. The additional 1,290 in handling costs
-exceeds the estimated 798.90 in extra prevention by **491.10**. This
-compares two capacities on one validation window. The optimal capacity
-remains open.
+exceeds the estimated 798.90 in extra prevention by **491.10**.
 
 ## Which model makes the best use of 83 reviews?
 
@@ -104,11 +126,28 @@ features below. It flags scores at or above 0.50. The [evaluation code](src/frau
 counts correct decisions, false alerts and misses after scoring. We kept
 every repeated record and used no resampling.
 
-The initial rules generated different workloads. Calibration and final
-threshold selection are still open. With
+The initial rules generated different workloads. We still need to select
+a final decision rule. With
 only 96 frauds in this validation window, one more catch changes recall
 by roughly one percentage point. This short period cannot establish
 long-term performance.
+
+## Can we call a score a probability?
+
+The [calibration experiment](notebooks/09_probability_calibration.ipynb)
+fits a separate class-weighted model on the first 18 hours, then fits a
+sigmoid correction on the next six hours. Both versions face the same
+later validation payments. The Brier score, the mean squared error of
+the probability forecasts, fell from **0.014231 to 0.001023**.
+
+Both scales selected the same 83 highest-ranked payments. A fixed 0.50
+cutoff, however, raised 819 alerts before calibration and 66 after it.
+That reduced false alerts from 746 to 13 while catching 20 fewer frauds.
+Only four adjusted scores fell between 75% and 85%, so the simulator
+should present a model score until we have stronger evidence about
+probabilities across time.
+
+![Observed fraud rates and forecasts by score range before and after calibration](reports/figures/calibration.png)
 
 ## Did we flag the largest frauds?
 
@@ -196,8 +235,16 @@ fields, including the label. Keeping one row per group would exclude 1,062
 legitimate records and 19 of the 492 fraud records. Those 19 extra fraud
 records come from 11 pairs, one group of four and one group of six.
 Without transaction IDs, we cannot tell whether identical rows represent
-separate payments. **All rows remain in the analysis.** A later experiment
-will compare both training policies on the same validation period.
+separate payments. **The main analysis keeps all rows.**
+
+The [training sensitivity experiment](notebooks/10_duplicate_sensitivity.ipynb)
+also fits a class-weighted model on a copy with 550 extra first-day rows
+excluded, including nine labeled fraud. Both models face every validation
+row. Their top 55 and top 83 queues match exactly in membership, but
+average precision falls from 0.80244 to 0.79186 when training groups count
+once. At 60 reviews this change loses one fraud and at 72 it gains one.
+
+![Repeat rates in training and changes in fraud catches for budgets from 50 through 83](reports/figures/duplicate-sensitivity.png)
 
 ### What can small payments tell us?
 
@@ -318,10 +365,18 @@ invented rows and run without a dataset.
      break-even prices at 50 reviews. Section 4 starts at 83 reviews.
      Change the capacity, prevention fraction or either cost and rerun
      that section without retraining.
+   - [08 · Review budget](notebooks/08_review_budget.ipynb) compares all
+     eligible queue sizes. Try an extra false-alert cost of 60 in section 5.
+   - [09 · Probability calibration](notebooks/09_probability_calibration.ipynb)
+     explores the difference between a ranking and a probability. Try
+     `practice_score = 0.90` in section 2.2.
+   - [10 · Duplicate sensitivity](notebooks/10_duplicate_sensitivity.ipynb)
+     changes how repeats contribute to training. Compare 60 and 72
+     reviews in section 5.
 2. Choose **Select Kernel → Python Environments** and select the project's
    `.venv`. The install command above includes the notebook dependencies.
 3. Press **Shift + Enter** to work through each cell or **Run All** to
-   reproduce the results. Notebooks 01, 04, 05, 06 and 07 refresh charts under
+   reproduce the results. Notebook 01 and notebooks 04 through 10 refresh charts under
    `reports/figures/`. Fitted models stay in memory. The notebooks leave
    the raw CSV unchanged.
 
