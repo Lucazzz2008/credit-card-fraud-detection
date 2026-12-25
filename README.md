@@ -7,10 +7,11 @@ This project uses the public, anonymized ULB credit card fraud dataset to
 study that trade-off. The planned demo will replay transactions, score them
 before revealing their labels, and show how the alert threshold affects results.
 
-**Current status — Phase 2, exploratory analysis.** The first
-[guided notebook](notebooks/01_data_exploration.ipynb) investigates repeated
-rows, purchase amounts, elapsed time and anonymized features. Model training
-and the dashboard are still ahead.
+**Current status — Phase 2, exploratory analysis.** The
+[guided notebook](notebooks/01_data_exploration.ipynb) covers the data
+audit and first-day patterns in sections 1–6. Sections 7–9 walk through a
+correlation heatmap, an outlier rule and a closer look at repeated fraud
+records. No cleaning policy has been selected.
 
 ## Dataset and first findings
 
@@ -39,10 +40,11 @@ No model has been trained.
 
 Across the full file, 773 groups contain 1,854 records that match on all 31
 fields, including the label. Keeping one row per group would exclude 1,062
-legitimate records and 19 of the 492 fraud records. Without transaction IDs,
-we cannot tell whether identical rows represent separate payments. **All
-rows remain in the analysis.** A later experiment will compare both training
-policies on the same validation period.
+legitimate records and 19 of the 492 fraud records. Those 19 extra fraud
+records come from 11 pairs, one group of four and one group of six.
+Without transaction IDs, we cannot tell whether identical rows represent
+separate payments. **All rows remain in the analysis.** A later experiment
+will compare both training policies on the same validation period.
 
 ### What can small payments tell us?
 
@@ -51,6 +53,39 @@ hours. Of the 281 fraud records in that window, 141 had amounts below 10
 (50.18%). Among all 48,397 payments below 10, just 141 carried a fraud label
 (0.29%). A rule that flagged every small payment would generate many false
 alerts. Later hours are reserved for chronological validation and testing.
+
+**Does that conclusion depend on repeats?** Counting each identical group
+once would change the first-day share of fraud amounts below 10 from
+50.18% (141 of 281) to 49.26% (134 of 272). “About half” holds up under
+either approach. A claim that most frauds were below 10 would depend on
+how we counted them.
+
+### How do the anonymized features relate to fraud?
+
+![The mean of V17 falls from legitimate to fraud records while the mean of V11 rises](reports/figures/correlation-direction.png)
+
+Fraud is coded as 1. The negative correlation for V17 means its average is
+lower for fraud records. V11 has a positive correlation and a higher average
+for fraud records. The values describe associations in the first 24 hours.
+The anonymization limits how we can explain them in business terms.
+
+### Would an unusually high amount be a useful alert on its own?
+
+In the first 24 hours, the Pearson correlation between amount and the fraud
+label was +0.005. A near-zero linear correlation can still coexist with
+differences at the extremes. To investigate the upper end, we flagged amounts
+above the third quartile plus 1.5 times the interquartile range (191.015).
+
+| First-day question | Result |
+| --- | ---: |
+| How many alerts would be fraud? | 49 of 16,075 (0.305% precision) |
+| How many frauds would we catch? | 49 of 281 (17.44% recall) |
+| How many legitimate payments would go to review? | 16,026 |
+| How many frauds would we miss? | 232 |
+
+This is a descriptive exercise on the same period used to calculate the
+cutoff. The rule would miss most frauds, and deleting every large amount
+would discard 49 known fraud examples.
 
 ### What the simulator can show
 
@@ -114,8 +149,8 @@ invented rows and run without a dataset.
 2. Choose **Select Kernel → Python Environments** and select the project's
    `.venv`. The install command above includes the notebook dependencies.
 3. Press **Shift + Enter** to work through each cell or **Run All** to
-   reproduce the results. The notebook refreshes the chart in
-   `reports/figures/repeat-rates.png` and leaves the raw CSV untouched.
+   reproduce the results. The notebook refreshes the two charts under
+   `reports/figures/` and leaves the raw CSV untouched.
 
 ## Project layout
 
