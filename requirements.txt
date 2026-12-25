@@ -1,0 +1,12 @@
+# Install the local package in editable mode.
+-e .
+
+# Development tools
+pytest==9.2.0
+ruff==0.17.8
+
+# Dependencies of pytest on macOS and Linux
+iniconfig==2.3.1
+packaging==26.4
+pluggy==1.7.0
+Pygments==2.21.1
