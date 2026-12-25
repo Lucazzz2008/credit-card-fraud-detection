@@ -7,11 +7,42 @@ This project uses the public, anonymized ULB credit card fraud dataset to
 study that trade-off. The planned demo will replay transactions, score them
 before revealing their labels, and show how the alert threshold affects results.
 
-**Current status — Phase 2, preprocessing and feature engineering.** The
-[exploration notebook](notebooks/01_data_exploration.ipynb) audits the data
-and examines first-day patterns. The [preprocessing notebook](notebooks/02_preprocessing_and_features.ipynb)
-builds two ways to represent each payment and checks that they work in
-single-payment replay. No classifier has been trained.
+**Phase 3 · First validation results.** An initial logistic regression caught
+**59 of 96 frauds** in the 12 hours after training. Reviewing its 75 alerts
+would also mean checking 16 legitimate payments. The model missed 37 frauds.
+The final test window is reserved for evaluation after model selection.
+
+## What did the first model improve?
+
+The [baseline notebook](notebooks/03_baselines_and_metrics.ipynb) evaluates
+two simple rules. The [logistic regression notebook](notebooks/04_logistic_regression.ipynb)
+fits a model on the first 24 hours and evaluates it on the **same 47,445
+validation payments** as both rules. The thresholds were fixed before scoring.
+
+| Validation method | Alerts | Caught | Missed | False alerts | Precision | Recall | F1 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Most common training label | 0 | 0 | 96 | 0 | Undefined | 0% | 0.0000 |
+| Amount > 191.015 | 4,881 | 12 | 84 | 4,869 | 0.246% | 12.50% | 0.0048 |
+| Logistic regression at 0.50 | 75 | 59 | 37 | 16 | 78.67% | 61.46% | 0.6901 |
+
+Precision measures the share of alerts that were fraud (59/75). Recall
+measures the share of actual frauds caught (59/96). With zero alerts,
+precision is undefined. The majority rule achieved **99.80% accuracy**
+while missing every fraud in validation.
+
+![Missed fraud and false alerts for all three validation methods](reports/figures/validation-errors.png)
+
+The [pipeline](src/fraud_detection/models.py) learns scaling settings and
+fits unweighted, L2-regularized logistic regression using the 30 engineered
+features below. It flags scores at or above 0.50. The [evaluation code](src/fraud_detection/evaluation.py)
+counts correct decisions, false alerts and misses after scoring. We kept
+every repeated record and used no resampling.
+
+The methods generated different workloads. We have yet to compare them at
+equal review capacity, check calibration or choose a final threshold. With
+only 96 frauds in this validation window, one more catch changes recall
+by roughly one percentage point. This short period cannot establish
+long-term performance.
 
 ## Preparing payments for modeling
 
@@ -21,8 +52,8 @@ together. We keep all zero amounts, large payments and repeated records.
 
 | Window | Elapsed time | Records | Purpose |
 | --- | --- | ---: | --- |
-| Training | Before hour 24 | 144,786 | Learn preprocessing settings and later fit models |
-| Validation | From hour 24 to just before 36 | 47,445 | Compare candidate models and alert thresholds later |
+| Training | Before hour 24 | 144,786 | Learn preprocessing settings and fit models |
+| Validation | From hour 24 to just before 36 | 47,445 | Compare candidate models and alert thresholds |
 | Test | From hour 36 through the end | 92,576 | Reserve for final evaluation |
 
 We set aside `Class` as the answer and use `Time` only to form the windows.
@@ -36,10 +67,11 @@ learn only from training inputs.
   before scaling. Add a separate unscaled flag for an amount of exactly zero.
   This gives 29 continuous columns and one binary column.
 
-The notebook checks the math against scikit-learn and reproduces the same
+The [preprocessing notebook](notebooks/02_preprocessing_and_features.ipynb)
+checks the math against scikit-learn and reproduces the same
 features for an invented payment alone and in a batch. Validation inputs
-pass through the fitted transformer for a compatibility check. We have
-yet to evaluate whether either representation improves detection.
+pass through the fitted transformer. A future comparison will isolate the
+effects of the log transform and zero flag at the same review budget.
 
 ## Dataset and first findings
 
@@ -59,8 +91,9 @@ the CSV from the source. This repository contains code and aggregate findings.
 | Missing or infinite values | 0 |
 
 Calling every transaction legitimate would give **99.83% accuracy and zero
-fraud recall**. This calculation describes the dataset's class imbalance.
-No model has been trained.
+fraud recall** across the full file. This descriptive calculation from the
+[initial audit](notebooks/01_data_exploration.ipynb) uses a different
+denominator from the validation results above.
 
 ### Would removing repeated rows affect both classes equally?
 
@@ -76,7 +109,7 @@ will compare both training policies on the same validation period.
 
 ### What can small payments tell us?
 
-After the file-wide audit, exploration is limited to the first 24 elapsed
+After the file-wide audit, exploratory analysis focused on the first 24 elapsed
 hours. Of the 281 fraud records in that window, 141 had amounts below 10
 (50.18%). Among all 48,397 payments below 10, just 141 carried a fraud label
 (0.29%). A rule that flagged every small payment would generate many false
@@ -172,17 +205,23 @@ invented rows and run without a dataset.
 
 ### Run the guided notebooks
 
-1. Open [01 · Exploration](notebooks/01_data_exploration.ipynb) or
-   [02 · Preprocessing and features](notebooks/02_preprocessing_and_features.ipynb)
-   in VS Code with the Python and Jupyter extensions installed. Each notebook
-   runs independently with the same local CSV.
+1. In VS Code, install the Python and Jupyter extensions. Each lesson runs
+   independently with the same local CSV.
+   - [01 · Exploration](notebooks/01_data_exploration.ipynb) investigates class
+     imbalance, repeated payments and first-day patterns.
+   - [02 · Preprocessing and features](notebooks/02_preprocessing_and_features.ipynb)
+     works through scaling. Try changing `practice_amount` in section 6.1.
+   - [03 · Baselines and metrics](notebooks/03_baselines_and_metrics.ipynb)
+     starts with an editable prediction and counts four possible outcomes.
+   - [04 · Logistic regression](notebooks/04_logistic_regression.ipynb)
+     follows a score from a weighted sum to an alert, then fits and evaluates
+     the model. Change the invented amount in section 4 to check the math.
 2. Choose **Select Kernel → Python Environments** and select the project's
    `.venv`. The install command above includes the notebook dependencies.
 3. Press **Shift + Enter** to work through each cell or **Run All** to
-   reproduce the results. Notebook 01 refreshes the charts under
-   `reports/figures/`. Notebook 02 keeps transformations in memory. Try
-   changing `practice_amount` in section 6.1 to see each arithmetic step.
-   Neither notebook changes the raw CSV.
+   reproduce the results. Notebooks 01 and 04 refresh charts under
+   `reports/figures/`. Fitted models stay in memory. The notebooks leave
+   the raw CSV unchanged.
 
 ## Project layout
 
