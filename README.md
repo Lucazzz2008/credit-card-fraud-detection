@@ -7,11 +7,40 @@ This project uses the public, anonymized ULB credit card fraud dataset to
 study that trade-off. The planned demo will replay transactions, score them
 before revealing their labels, and show how the alert threshold affects results.
 
-**Phase 3 · Comparing models at the same review capacity.** With 83 reviews,
+**Phase 3 · Comparing review costs and fraud detection.** With 83 reviews,
 class-weighted logistic regression caught **70 of 96 validation frauds**,
 including five of the 12 larger frauds. It sent 13 legitimate payments to
 review. Random Forest caught more cases when capacity rose to 150. We have
 reserved the final test period until the model and review policy are fixed.
+
+## When is an extra false alert worth it?
+
+The [review cost notebook](notebooks/07_review_costs.ipynb) starts with a
+smaller queue of **50 reviews**. Random Forest flagged 550.29 more fraud
+value than class-weighted logistic regression, but sent five more legitimate
+payments to review. How much could each extra false alert cost before that
+advantage disappears?
+
+Assume all fraud value is at risk, intervention prevents **50%** of the
+flagged fraud amount and each review costs **10**. We use the dataset's
+amount units throughout. The [cost calculation](src/fraud_detection/costs.py)
+adds the remaining fraud loss, the bill for all reviews and a separate
+penalty for each false alert. These rates are hypothetical. The data
+contain no measured intervention outcomes or handling costs.
+
+The two models tie at `0.50 × 550.29 ÷ 5 = 55.029` per false alert.
+At that price, **amount-weighted logistic regression costs 16.726 less
+than either**. The lowest line in the chart shows which of the four models
+has the lowest estimated total cost at each price.
+
+![At 50 reviews, the lowest estimated cost shifts from Random Forest to amount weighting at 50.8475 and to class weighting at 71.755 per false alert](reports/figures/review-costs-50.png)
+
+At **80 extra per false alert**, class weighting costs least among these
+models at both 50 and 83 reviews. Using the extra 33 slots catches 21 more
+frauds and adds 12 false alerts. The additional 1,290 in handling costs
+exceeds the estimated 798.90 in extra prevention by **491.10**. This
+compares two capacities on one validation window. The optimal capacity
+remains open.
 
 ## Which model makes the best use of 83 reviews?
 
@@ -285,10 +314,14 @@ invented rows and run without a dataset.
    - [06 · Weighting and Random Forest](notebooks/06_weighting_and_random_forest.ipynb)
      explains training weights, tree splits and averaging. After fitting
      the models, try changing `practice_budget` in section 4.2.
+   - [07 · Review costs](notebooks/07_review_costs.ipynb) works through
+     break-even prices at 50 reviews. Section 4 starts at 83 reviews.
+     Change the capacity, prevention fraction or either cost and rerun
+     that section without retraining.
 2. Choose **Select Kernel → Python Environments** and select the project's
    `.venv`. The install command above includes the notebook dependencies.
 3. Press **Shift + Enter** to work through each cell or **Run All** to
-   reproduce the results. Notebooks 01, 04, 05 and 06 refresh charts under
+   reproduce the results. Notebooks 01, 04, 05, 06 and 07 refresh charts under
    `reports/figures/`. Fitted models stay in memory. The notebooks leave
    the raw CSV unchanged.
 
