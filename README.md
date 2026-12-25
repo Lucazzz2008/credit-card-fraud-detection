@@ -7,8 +7,10 @@ This project uses the public, anonymized ULB credit card fraud dataset to
 study that trade-off. The planned demo will replay transactions, score them
 before revealing their labels, and show how the alert threshold affects results.
 
-**Current status — Phase 2, data intake.** The dataset has been selected and
-checked. Exploratory analysis, model training, and the dashboard are still ahead.
+**Current status — Phase 2, exploratory analysis.** The first
+[guided notebook](notebooks/01_data_exploration.ipynb) investigates repeated
+rows, purchase amounts, elapsed time and anonymized features. Model training
+and the dashboard are still ahead.
 
 ## Dataset and first findings
 
@@ -31,9 +33,24 @@ Calling every transaction legitimate would give **99.83% accuracy and zero
 fraud recall**. This calculation describes the dataset's class imbalance.
 No model has been trained.
 
-The raw data retains repeated rows. Without transaction IDs we cannot tell
-whether identical records represent separate payments. We will check how
-retaining or removing repeats affects the results.
+### Would removing repeated rows affect both classes equally?
+
+![Extra copies account for 0.37% of legitimate rows and 3.86% of fraud rows](reports/figures/repeat-rates.png)
+
+Across the full file, 773 groups contain 1,854 records that match on all 31
+fields, including the label. Keeping one row per group would exclude 1,062
+legitimate records and 19 of the 492 fraud records. Without transaction IDs,
+we cannot tell whether identical rows represent separate payments. **All
+rows remain in the analysis.** A later experiment will compare both training
+policies on the same validation period.
+
+### What can small payments tell us?
+
+After the file-wide audit, exploration is limited to the first 24 elapsed
+hours. Of the 281 fraud records in that window, 141 had amounts below 10
+(50.18%). Among all 48,397 payments below 10, just 141 carried a fraud label
+(0.29%). A rule that flagged every small payment would generate many false
+alerts. Later hours are reserved for chronological validation and testing.
 
 ### What the simulator can show
 
@@ -89,6 +106,16 @@ python -m fraud_detection.data
 The command validates the 31 columns, numeric values and class labels, then
 prints an aggregate report. It leaves the CSV unchanged. The tests use
 invented rows and run without a dataset.
+
+### Run the guided notebook
+
+1. Open [01_data_exploration.ipynb](notebooks/01_data_exploration.ipynb) in
+   VS Code with the Python and Jupyter extensions installed.
+2. Choose **Select Kernel → Python Environments** and select the project's
+   `.venv`. The install command above includes the notebook dependencies.
+3. Press **Shift + Enter** to work through each cell or **Run All** to
+   reproduce the results. The notebook refreshes the chart in
+   `reports/figures/repeat-rates.png` and leaves the raw CSV untouched.
 
 ## Project layout
 
