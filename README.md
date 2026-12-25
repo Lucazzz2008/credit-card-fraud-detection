@@ -7,7 +7,7 @@ This project uses the public, anonymized ULB credit card fraud dataset to
 study that trade-off. The planned demo will replay transactions, score them
 before revealing their labels, and show how the alert threshold affects results.
 
-**Phase 3 · First validation results.** An initial logistic regression caught
+**Phase 3 · Validation and error analysis.** At 0.50, logistic regression caught
 **59 of 96 frauds** in the 12 hours after training. Reviewing its 75 alerts
 would also mean checking 16 legitimate payments. The model missed 37 frauds.
 The final test window is reserved for evaluation after model selection.
@@ -43,6 +43,32 @@ equal review capacity, check calibration or choose a final threshold. With
 only 96 frauds in this validation window, one more catch changes recall
 by roughly one percentage point. This short period cannot establish
 long-term performance.
+
+## Did we flag the largest frauds?
+
+The [amount-weighted recall notebook](notebooks/05_amount_weighted_recall.ipynb)
+compares two thresholds using the same logistic regression scores. Count
+recall gives each fraud equal weight. Amount-weighted recall divides the
+sum of flagged fraud amounts by **10,475.63**, the total amount of the 96
+validation frauds. Amounts use the original units in the dataset.
+
+| Score threshold | Alerts | Caught | Fraud amount flagged | Count recall | Amount-weighted recall |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0.50 | 75 | 59 | 3,479.36 | 61.46% | 33.21% |
+| 0.20 | 83 | 64 | 3,739.08 | 66.67% | 35.69% |
+
+Lowering the threshold added five catches totaling 259.72 and three false
+alerts. All five additional catches were at or below the training-derived
+amount cutoff of 191.015. At 0.20 the model caught only 4 of 12 frauds
+above that amount, compared with 60 of 84 at or below it.
+
+![Eight larger frauds represent 25% of missed cases and 91.97% of missed amount](reports/figures/missed-fraud-amount.png)
+
+All eight larger misses scored below 0.01. Lowering the threshold to 0.10
+would still miss them. Only 12 larger frauds appeared in these 12 hours,
+so this finding needs checking on other periods. The data show the amount
+flagged for review. We cannot measure losses prevented or funds recovered.
+The 0.20 threshold remains exploratory.
 
 ## Preparing payments for modeling
 
@@ -216,10 +242,13 @@ invented rows and run without a dataset.
    - [04 · Logistic regression](notebooks/04_logistic_regression.ipynb)
      follows a score from a weighted sum to an alert, then fits and evaluates
      the model. Change the invented amount in section 4 to check the math.
+   - [05 · Amount-weighted recall](notebooks/05_amount_weighted_recall.ipynb)
+     investigates missed fraud. Change the three example decisions in
+     section 1 or the number of largest misses in section 5.1.
 2. Choose **Select Kernel → Python Environments** and select the project's
    `.venv`. The install command above includes the notebook dependencies.
 3. Press **Shift + Enter** to work through each cell or **Run All** to
-   reproduce the results. Notebooks 01 and 04 refresh charts under
+   reproduce the results. Notebooks 01, 04 and 05 refresh charts under
    `reports/figures/`. Fitted models stay in memory. The notebooks leave
    the raw CSV unchanged.
 
