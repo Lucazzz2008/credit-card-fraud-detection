@@ -7,11 +7,63 @@ This project uses the public, anonymized ULB credit card fraud dataset to
 study that trade-off. The planned demo will replay transactions, score them
 before revealing their labels, and show how the alert threshold affects results.
 
-**Phase 3 · How many payments should an analyst review?** Class-weighted
-logistic regression caught 54 frauds in 55 reviews and 70 in 83 reviews.
-The smaller queue had the lowest estimated cost under one set of assumptions.
-All results below describe historical data. The final test period remains
-reserved until the model and review policy are fixed.
+**Phase 3 · How reliable is the review queue?** In one four-hour block,
+every alert was a fraud, but 34 frauds went undetected. The team had 18
+review slots for 52 frauds. We use this example to distinguish the quality
+of an alert from the share of fraud caught.
+
+These experiments use one historical validation period. The final test
+period remains reserved until the model and review policy are fixed.
+
+## Which amount features helped?
+
+The [feature experiment](notebooks/11_amount_features.ipynb) fits five
+class-weighted logistic models. All keep the same 28 anonymized components.
+One omits amount entirely. Four others compare standardized raw and log
+amounts with and without a separate flag for zero.
+
+- At **55 reviews**, all five selected the same 54 frauds and one
+  legitimate payment.
+- At **83 reviews**, either raw version caught 72 frauds. Both log versions
+  and the model without amount caught 70. Adding the zero flag changed
+  neither queue at these two budgets.
+- At other budgets the direction sometimes reversed. The raw version
+  without the flag is a simpler candidate for further evaluation. The
+  original log amount and zero flag remain the reference in the next two
+  experiments.
+
+![Changing the amount scale and adding the zero flag have different effects by budget](reports/figures/amount-features.png)
+
+## Why did one payment receive a high score?
+
+The [score explanation](notebooks/12_explaining_a_score.ipynb) follows
+an invented payment through a fitted logistic pipeline. Each transformed
+feature contributes its value times its weight to the linear total.
+Changing only standardized V17 from −2 to +2 moves the score from 0.54477
+to 0.38200. We cannot attribute a merchant or customer behavior to V17.
+
+![Contributions to an invented payment's logistic score before the sigmoid](reports/figures/score-explanation.png)
+
+The [explanation helper](src/fraud_detection/explanations.py) reconstructed
+the linear totals of all 47,445 validation payments within an absolute
+tolerance of `1e-10`. It uses no labels. The output is a model score whose
+probability interpretation needs separate calibration.
+
+## How stable were the alerts across time?
+
+The [time comparison](notebooks/13_time_stability.ipynb) freezes the model
+and reviews 18 payments in each consecutive four-hour block. During the
+first block, precision was 18/18 (100%) and recall was 18/52 (34.62%).
+In the last block, the model caught 13/21 frauds (61.90%) but flagged
+only 23.90% of their value.
+
+![Frauds caught and missed in three windows with count and amount recall](reports/figures/time-stability.png)
+
+Pooling the same 54 slots at the end of the shift caught 53 frauds,
+compared with 48 in three separate queues. The pooled queue flagged
+752.25 less in fraud value and required waiting until the full shift
+ended. The data cannot measure the cost of that delay. Three blocks are
+too few to establish persistent drift.
 
 ## Should we use all 83 review slots?
 
@@ -201,8 +253,8 @@ learn only from training inputs.
 The [preprocessing notebook](notebooks/02_preprocessing_and_features.ipynb)
 checks the math against scikit-learn and reproduces the same
 features for an invented payment alone and in a batch. Validation inputs
-pass through the fitted transformer. A future comparison will isolate the
-effects of the log transform and zero flag at the same review budget.
+pass through the fitted transformer. The [feature comparison](notebooks/11_amount_features.ipynb)
+changes one amount feature at a time while holding review capacity fixed.
 
 ## Dataset and first findings
 
@@ -373,10 +425,18 @@ invented rows and run without a dataset.
    - [10 · Duplicate sensitivity](notebooks/10_duplicate_sensitivity.ipynb)
      changes how repeats contribute to training. Compare 60 and 72
      reviews in section 5.
+   - [11 · Amount features](notebooks/11_amount_features.ipynb) compares
+     five representations. Try 74 and 81 reviews in section 5.
+   - [12 · Explaining a score](notebooks/12_explaining_a_score.ipynb)
+     reconstructs the score for an invented payment. Edit `practice_v17`
+     or `practice_amount` in section 5.
+   - [13 · Time stability](notebooks/13_time_stability.ipynb) checks
+     three consecutive windows. Change `practice_block` in section 2.2
+     or `practice_reviews` in section 5.
 2. Choose **Select Kernel → Python Environments** and select the project's
    `.venv`. The install command above includes the notebook dependencies.
 3. Press **Shift + Enter** to work through each cell or **Run All** to
-   reproduce the results. Notebook 01 and notebooks 04 through 10 refresh charts under
+   reproduce the results. Notebook 01 and notebooks 04 through 13 refresh charts under
    `reports/figures/`. Fitted models stay in memory. The notebooks leave
    the raw CSV unchanged.
 

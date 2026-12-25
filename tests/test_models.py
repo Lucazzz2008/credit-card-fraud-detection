@@ -2,8 +2,11 @@
 
 import numpy as np
 import pandas as pd
+import pytest
+from sklearn.linear_model import LogisticRegression
+from sklearn.pipeline import make_pipeline
 
-from fraud_detection.features import INPUT_COLUMNS
+from fraud_detection.features import INPUT_COLUMNS, make_preprocessor
 from fraud_detection.models import make_logistic_model
 
 
@@ -31,3 +34,30 @@ def test_score_matches_weighted_sum_and_sigmoid():
     np.testing.assert_allclose(single, scores[1])
     with_extras = later.assign(Class=[1, 0], Time=[90000, 92000])
     np.testing.assert_allclose(model.predict_proba(with_extras)[:, 1], scores)
+
+
+@pytest.mark.parametrize("log_amount", [False, True])
+@pytest.mark.parametrize("zero_flag", [False, True])
+def test_feature_switches_preserve_the_same_balanced_classifier(log_amount, zero_flag):
+    rows = pd.DataFrame(0.0, index=range(10), columns=INPUT_COLUMNS)
+    rows["Amount"] = [0, 1, 2, 3, 50, 0, 100, 50, 0, 999]
+    rows["V5"] = [0, 2, 1, 1, 0, 3, -1, 0, 2, 3]
+    train, later = rows.iloc[:8], rows.iloc[8:]
+    labels = [1, 0, 0, 1, 0, 0, 0, 0]
+
+    model = make_logistic_model(
+        class_weight="balanced", log_amount=log_amount, zero_flag=zero_flag
+    ).fit(train, labels)
+    expected = make_pipeline(
+        make_preprocessor(log_amount=log_amount, zero_flag=zero_flag),
+        LogisticRegression(
+            solver="lbfgs", class_weight="balanced", max_iter=1000, tol=1e-8
+        ),
+    ).fit(train, labels)
+    np.testing.assert_allclose(
+        model.decision_function(later), expected.decision_function(later)
+    )
+    names = model["features"].get_feature_names_out().tolist()
+    assert names[28:] == ["LogAmount" if log_amount else "Amount"] + (
+        ["IsZeroAmount"] if zero_flag else []
+    )

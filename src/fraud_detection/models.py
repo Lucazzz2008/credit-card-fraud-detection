@@ -11,12 +11,18 @@ from sklearn.pipeline import Pipeline
 from fraud_detection.features import make_preprocessor
 
 
-def make_logistic_model(*, class_weight: Literal["balanced"] | None = None) -> Pipeline:
-    """Build the original logistic model unless class balancing is requested."""
+def make_logistic_model(
+    *,
+    class_weight: Literal["balanced"] | None = None,
+    log_amount: bool = True,
+    zero_flag: bool = True,
+) -> Pipeline:
+    """Choose the training weights and amount features before fitting."""
+    features = make_preprocessor(log_amount=log_amount, zero_flag=zero_flag)
     classifier = LogisticRegression(
         solver="lbfgs", max_iter=1000, tol=1e-8, class_weight=class_weight
     )
-    return Pipeline([("features", make_preprocessor()), ("classifier", classifier)])
+    return Pipeline([("features", features), ("classifier", classifier)])
 
 
 def fraud_amount_weights(y_train: pd.Series, amounts: pd.Series) -> pd.Series:
