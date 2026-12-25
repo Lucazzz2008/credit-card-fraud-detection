@@ -5,7 +5,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-COLUMNS = ["Time", *[f"V{i}" for i in range(1, 29)], "Amount", "Class"]
+COMPONENTS = [f"V{i}" for i in range(1, 29)]
+COLUMNS = ["Time", *COMPONENTS, "Amount", "Class"]
 
 
 def load_transactions(path: Path) -> pd.DataFrame:

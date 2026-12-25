@@ -7,11 +7,39 @@ This project uses the public, anonymized ULB credit card fraud dataset to
 study that trade-off. The planned demo will replay transactions, score them
 before revealing their labels, and show how the alert threshold affects results.
 
-**Current status — Phase 2, exploratory analysis.** The
-[guided notebook](notebooks/01_data_exploration.ipynb) covers the data
-audit and first-day patterns in sections 1–6. Sections 7–9 walk through a
-correlation heatmap, an outlier rule and a closer look at repeated fraud
-records. No cleaning policy has been selected.
+**Current status — Phase 2, preprocessing and feature engineering.** The
+[exploration notebook](notebooks/01_data_exploration.ipynb) audits the data
+and examines first-day patterns. The [preprocessing notebook](notebooks/02_preprocessing_and_features.ipynb)
+builds two ways to represent each payment and checks that they work in
+single-payment replay. No classifier has been trained.
+
+## Preparing payments for modeling
+
+The [preprocessing code](src/fraud_detection/features.py) splits payments by
+elapsed time before learning any scaling settings. Matching timestamps stay
+together. We keep all zero amounts, large payments and repeated records.
+
+| Window | Elapsed time | Records | Purpose |
+| --- | --- | ---: | --- |
+| Training | Before hour 24 | 144,786 | Learn preprocessing settings and later fit models |
+| Validation | From hour 24 to just before 36 | 47,445 | Compare candidate models and alert thresholds later |
+| Test | From hour 36 through the end | 92,576 | Reserve for final evaluation |
+
+We set aside `Class` as the answer and use `Time` only to form the windows.
+The inputs are `V1` through `V28` and `Amount`. The original PCA transformation
+is unavailable, so we cannot verify its fitting window. Our own scalers
+learn only from training inputs.
+
+- **Baseline representation.** Standardize each of the 29 inputs by
+  subtracting its training mean and dividing by its training standard deviation.
+- **Candidate representation.** Replace the amount with `ln(1 + Amount)`
+  before scaling. Add a separate unscaled flag for an amount of exactly zero.
+  This gives 29 continuous columns and one binary column.
+
+The notebook checks the math against scikit-learn and reproduces the same
+features for an invented payment alone and in a batch. Validation inputs
+pass through the fitted transformer for a compatibility check. We have
+yet to evaluate whether either representation improves detection.
 
 ## Dataset and first findings
 
@@ -142,15 +170,19 @@ The command validates the 31 columns, numeric values and class labels, then
 prints an aggregate report. It leaves the CSV unchanged. The tests use
 invented rows and run without a dataset.
 
-### Run the guided notebook
+### Run the guided notebooks
 
-1. Open [01_data_exploration.ipynb](notebooks/01_data_exploration.ipynb) in
-   VS Code with the Python and Jupyter extensions installed.
+1. Open [01 · Exploration](notebooks/01_data_exploration.ipynb) or
+   [02 · Preprocessing and features](notebooks/02_preprocessing_and_features.ipynb)
+   in VS Code with the Python and Jupyter extensions installed. Each notebook
+   runs independently with the same local CSV.
 2. Choose **Select Kernel → Python Environments** and select the project's
    `.venv`. The install command above includes the notebook dependencies.
 3. Press **Shift + Enter** to work through each cell or **Run All** to
-   reproduce the results. The notebook refreshes the two charts under
-   `reports/figures/` and leaves the raw CSV untouched.
+   reproduce the results. Notebook 01 refreshes the charts under
+   `reports/figures/`. Notebook 02 keeps transformations in memory. Try
+   changing `practice_amount` in section 6.1 to see each arithmetic step.
+   Neither notebook changes the raw CSV.
 
 ## Project layout
 
