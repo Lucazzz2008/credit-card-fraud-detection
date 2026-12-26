@@ -9,9 +9,29 @@ COMPONENTS = [f"V{i}" for i in range(1, 29)]
 COLUMNS = ["Time", *COMPONENTS, "Amount", "Class"]
 
 
-def load_transactions(path: Path) -> pd.DataFrame:
-    """Validate the source file without dropping or changing any transactions."""
-    transactions = pd.read_csv(path)
+def load_transactions(path: Path, *, before_seconds: int | None = None) -> pd.DataFrame:
+    """Load the full CSV or just the chronological prefix before a cutoff.
+
+    For a prefix, inspect the clock alone first. Never load the later labels
+    or features into the development frame. Equal timestamps stay together.
+    """
+    nrows = None
+    if before_seconds is not None:
+        if (
+            isinstance(before_seconds, bool)
+            or not isinstance(before_seconds, (int, np.integer))
+            or before_seconds <= 0
+        ):
+            raise ValueError("Provide a positive whole number of seconds.")
+        seconds = pd.read_csv(path, usecols=["Time"])["Time"]
+        if (
+            not pd.api.types.is_numeric_dtype(seconds)
+            or not np.isfinite(seconds).all()
+            or not seconds.is_monotonic_increasing
+        ):
+            raise ValueError("The prefix requires finite, chronological Time values.")
+        nrows = int(seconds.searchsorted(before_seconds, side="left"))
+    transactions = pd.read_csv(path, nrows=nrows)
     if list(transactions.columns) != COLUMNS or not isinstance(
         transactions.index, pd.RangeIndex
     ):

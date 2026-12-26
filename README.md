@@ -7,13 +7,50 @@ This project uses the public, anonymized ULB credit card fraud dataset to
 study that trade-off. The planned demo will replay transactions, score them
 before revealing their labels, and show how the alert threshold affects results.
 
-**Phase 3 · How reliable is the review queue?** In one four-hour block,
-every alert was a fraud, but 34 frauds went undetected. The team had 18
-review slots for 52 frauds. We use this example to distinguish the quality
-of an alert from the share of fraud caught.
+**Phase 3 · We have selected a review policy.** The [final comparison](notebooks/14_final_policy.ipynb)
+tests eight models on the same 47,445 validation payments. We chose
+**class-weighted logistic regression with standardized raw amount** and
+an immediate review cutoff. On that shift, 54 of 55 alerts were fraud.
+The model missed 42 of the 96 frauds. The later test period remains reserved.
 
-These experiments use one historical validation period. The final test
-period remains reserved until the model and review policy are fixed.
+## Which rule will the simulator use?
+
+1. Standardize V1–V28 and the raw amount with the statistics learned
+   during the first 24 hours. Keep repeated payments. Omit the zero flag.
+2. Calculate the linear score with `model.decision_function(inputs)`.
+   Send the payment for review if the score is **at least 22.531001471982407**.
+   The [decision code](src/fraud_detection/policy.py) uses the full margin
+   before the sigmoid. This score has no percentage interpretation.
+3. Flag every qualifying payment as it arrives. Report the number of
+   alerts and any excess over **83 per 12 hours**. A shift with 90 qualifying
+   payments produces 90 alerts and 7 excess reviews. Each alert requests
+   human review. The simulator never automatically declines a payment.
+
+We searched cutoffs that produced at most 83 alerts on validation.
+Equal scores must receive the same decision. The midpoint between the
+55th and 56th margins reproduces the winning queue on this shift.
+Future shifts can have different score distributions and workloads.
+
+| Model at its best validation cutoff | Alerts | Frauds caught | False alerts | Estimated savings |
+| --- | ---: | ---: | ---: | ---: |
+| Five class-weighted logistic variants, tied | 55 | 54 | 1 | 915.535 |
+| Random Forest | 37 | 35 | 2 | 897.480 |
+| Amount-weighted logistic | 51 | 49 | 2 | 807.925 |
+| Original logistic | 44 | 44 | 0 | 717.525 |
+
+All five leaders selected the same 55 payments. At 83 reviews both raw
+versions caught 72 frauds and the other three caught 70. The zero flag
+made no difference to either raw queue, so we kept the 29-feature version.
+
+![Estimated savings at attainable validation cutoffs peak at 55 reviews for raw logistic regression and 37 for Random Forest](reports/figures/final-policy.png)
+
+The selected rule achieved **98.18% precision** (54/55), **56.25% recall**
+(54/96) and **29.51% amount recall** (3,091.07/10,475.63). With hypothetical
+50% prevention, 10 per review and 80 extra per false alert, estimated
+savings were `0.50 × 3,091.07 − 55 × 10 − 1 × 80 = 915.535` units.
+The margin over the forest was just 18.055 units. Lowering the extra
+penalty to 60 puts the forest ahead. We selected and measured the rule
+on one validation shift, so these numbers may be optimistic.
 
 ## Which amount features helped?
 
@@ -28,7 +65,7 @@ amounts with and without a separate flag for zero.
   and the model without amount caught 70. Adding the zero flag changed
   neither queue at these two budgets.
 - At other budgets the direction sometimes reversed. The raw version
-  without the flag is a simpler candidate for further evaluation. The
+  without the flag is the one used in the final policy. The
   original log amount and zero flag remain the reference in the next two
   experiments.
 
@@ -433,12 +470,23 @@ invented rows and run without a dataset.
    - [13 · Time stability](notebooks/13_time_stability.ipynb) checks
      three consecutive windows. Change `practice_block` in section 2.2
      or `practice_reviews` in section 5.
+   - [14 · Final policy](notebooks/14_final_policy.ipynb) compares eight
+     candidates, checks tied scores and saves the fitted policy locally.
+     Try three scores in section 4.1 or change `practice_extra_cost`
+     in section 7 to explore another scenario.
 2. Choose **Select Kernel → Python Environments** and select the project's
    `.venv`. The install command above includes the notebook dependencies.
 3. Press **Shift + Enter** to work through each cell or **Run All** to
-   reproduce the results. Notebook 01 and notebooks 04 through 13 refresh charts under
-   `reports/figures/`. Fitted models stay in memory. The notebooks leave
-   the raw CSV unchanged.
+   reproduce the results. Notebook 01 and notebooks 04 through 14 refresh
+   charts under `reports/figures/`. The notebooks leave the raw CSV unchanged.
+
+Notebook 14 checks the time column first and loads complete records only
+before hour 36. Section 6 writes `models/review-policy-v1.joblib` with
+the training-only pipeline, cutoff, target, cost assumptions and package
+versions. It checks the reloaded decisions against the whole validation
+shift and replays the boundary examples individually. This file stays
+out of Git. Recreate it locally using the pinned environment and load
+only trusted artifacts you built yourself.
 
 ## Project layout
 
@@ -457,8 +505,11 @@ invented rows and run without a dataset.
 - **Respect time order.** Train on earlier transactions and reserve later
   transactions for validation and testing. Keep equal timestamps together.
   Two days of data limit what we can conclude about future performance.
-- **Protect the test set.** Fit preprocessing on training data only. Select
-  the model and threshold using validation data before final testing.
+- **Protect the test set.** Use the saved version 1 policy once on the
+  remaining transactions from hour 36 onward. Record alerts before checking
+  labels. Keep the training fit, cutoff, workload target and costs fixed.
+  Report every alert, including any over target, and compare estimated
+  savings with no reviews.
 - **Measure both kinds of mistakes.** Report missed fraud and false alerts
   alongside precision, recall, F1, PR-AUC, and ROC-AUC. A high accuracy score
   alone can hide missed fraud when legitimate transactions dominate.
